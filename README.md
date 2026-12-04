@@ -222,7 +222,7 @@ plan price divided by what the plan includes (list prices read on November 5,
 
 | Search API | $ per 1,000 searches | Plan and request | Free tier |
 |---|---|---|---|
-| cloro | $1.92 | Starter, $250 a month for 650,000 credits, 5 credits a search (async) | 500 credits a month (100 searches) |
+| cloro | $1.92 | Starter, $250 a month for 650,000 credits, 5 credits a search (async) | Up to 3,000 credits a month (up to 600 searches) |
 | Parallel | $5.00 | Search API, pay as you go, default mode | 5,000 requests a month |
 | Brave Search API | $5.00 | Search, $5 per 1,000 requests | $5 of credits a month (1,000 requests) |
 | Tavily | $5.00 | Growth, $500 a month for 100,000 basic searches | 1,000 credits a month |
@@ -260,7 +260,7 @@ the five that say whether they need a card, Parallel and Brave do.
 | SerpApi | 250 searches, 50 an hour | Monthly | 250 | Not stated |
 | Firecrawl | 1,000 credits (read November 18) | Monthly | 500 (2 credits a search) | No |
 | You.com | $10 of credit (read November 18) | Not stated | About 2,000 ($5 per 1,000) | Not stated |
-| cloro | 500 credits, 1 request at a time | Monthly | 100 at 5 credits (Google Search with the AI Overview); 166 Google searches without it, at 3 credits each | No |
+| cloro | Up to 3,000 credits: 500, plus up to 2,500 from rewards in the dashboard (read December 4); 1 request at a time | Monthly | Up to 600 at 5 credits (Google Search with the AI Overview); up to 1,000 Google searches without it, at 3 credits each | No |
 
 Sources, all read on November 16, 2026:
 [exa.ai/pricing](https://exa.ai/pricing),
@@ -271,8 +271,8 @@ Sources, all read on November 16, 2026:
 [serpapi.com/pricing](https://serpapi.com/pricing),
 [cloro.dev/pricing](https://cloro.dev/pricing/) and the
 [cloro billing guide](https://cloro.dev/docs/guides/billing). A sync cloro
-request adds 2 credits, so 500 credits make 71 sync searches with the AI
-Overview. The Perplexity pricing page shows no free tier for the Search API
+request adds 2 credits, so 3,000 credits make up to 428 sync searches with
+the AI Overview. The Perplexity pricing page shows no free tier for the Search API
 (read November 18, 2026). [you.com/pricing](https://you.com/pricing) gives
 "$10 free credit = 2,000 searches" and does not say if the credit renews
 (read November 18, 2026).
