@@ -40,6 +40,8 @@ Providers and keys:
   youcom    YDC_API_KEY       /v1/search, count=10, description + snippets
   keenable  KEENABLE_API_KEY  /v1/search, max_results=10, default mode (pro)
   keenable-nodata KEENABLE_API_KEY  as keenable, with huggingface.co and kaggle.com excluded
+  tinyfish  TINYFISH_API_KEY  GET /, default (web) results, page 0
+  tinyfish-nodata TINYFISH_API_KEY  as tinyfish, with huggingface.co and kaggle.com excluded
 
 Read-only variants (no search call). They read the saved raw response of
 another provider in the same --out folder, so run that provider first:
@@ -64,7 +66,7 @@ another provider in the same --out folder, so run that provider first:
   youcom-reread   raw/youcom, the youcom format again (to read saved responses with another reader)
   serpapi-single-reread raw/serpapi, without the second AI Overview request (one request per search)
   <provider>-reread raw/<provider>, the published format again, for serpapi, tavily, exa,
-                  parallel, brave, perplexity(-nodata), firecrawl and keenable(-nodata)
+                  parallel, brave, perplexity(-nodata), firecrawl, keenable(-nodata) and tinyfish(-nodata)
   cloro-other     raw/cloro, the results of a different question: a reader that keeps to
                   the results replies NOT FOUND (a test of the reader, not of an API)
 
@@ -368,6 +370,21 @@ def search_keenable(t, q, block_datasets=False):
     return (d, *keenable_parts(d))
 
 
+def tinyfish_parts(d):
+    return [block(r.get("title"), r.get("url"), r.get("snippet")) for r in (d.get("results") or [])[:NUM_RESULTS]], False
+
+
+def search_tinyfish(t, q, block_datasets=False):
+    params = {"query": q}
+    if block_datasets:
+        params["exclude_domains"] = ",".join(h.lstrip("-") for h in DATASET_HOSTS)
+    d = t.http(
+        "https://api.search.tinyfish.ai?" + urllib.parse.urlencode(params),
+        headers={"X-API-Key": os.environ["TINYFISH_API_KEY"]},
+    )
+    return (d, *tinyfish_parts(d))
+
+
 PROVIDERS = {
     "cloro": search_cloro,
     "cloro-noaio": lambda t, q: search_cloro(t, q, with_aio=False),
@@ -383,6 +400,8 @@ PROVIDERS = {
     "youcom": search_youcom,
     "keenable": search_keenable,
     "keenable-nodata": lambda t, q: search_keenable(t, q, block_datasets=True),
+    "tinyfish": search_tinyfish,
+    "tinyfish-nodata": lambda t, q: search_tinyfish(t, q, block_datasets=True),
 }
 
 PAGE_CHARS = 20000  # the most characters of one crawled page that the reader gets
@@ -443,7 +462,8 @@ READ_ONLY = {
 # no search call. Use it to read the same results with another reader model.
 PARTS = {"serpapi": serpapi_parts, "tavily": tavily_parts, "exa": exa_parts, "parallel": parallel_parts,
          "brave": brave_parts, "perplexity": perplexity_parts, "perplexity-nodata": perplexity_parts,
-         "firecrawl": firecrawl_parts, "keenable": keenable_parts, "keenable-nodata": keenable_parts}
+         "firecrawl": firecrawl_parts, "keenable": keenable_parts, "keenable-nodata": keenable_parts,
+         "tinyfish": tinyfish_parts, "tinyfish-nodata": tinyfish_parts}
 READ_ONLY.update({f"{p}-reread": (p, f) for p, f in PARTS.items()})
 # serpapi-single-reread: raw/serpapi without the second AI Overview request. No other API gets a
 # second request, so this is the SerpApi result with one request per search.
