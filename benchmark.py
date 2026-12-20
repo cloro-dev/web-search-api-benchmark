@@ -40,6 +40,8 @@ Providers and keys:
   youcom    YDC_API_KEY       /v1/search, count=10, description + snippets
   keenable  KEENABLE_API_KEY  /v1/search, max_results=10, default mode (pro)
   keenable-nodata KEENABLE_API_KEY  as keenable, with huggingface.co and kaggle.com excluded
+  serpbit   SERPBIT_API_KEY   Google results + AI Overview in one request (ai_overview=1)
+  serpbit-nodata SERPBIT_API_KEY  as serpbit, with -site:huggingface.co -site:kaggle.com added to the query
 
 Read-only variants (no search call). They read the saved raw response of
 another provider in the same --out folder, so run that provider first:
@@ -368,6 +370,42 @@ def search_keenable(t, q, block_datasets=False):
     return (d, *keenable_parts(d))
 
 
+def serpbit_link(o):
+    """A result whose address Google still hides behind its /goto redirect gets its site instead."""
+    url = o.get("url") or ""
+    if url.startswith("https://www.google.com/goto") and o.get("domain"):
+        return "https://" + o["domain"]
+    return url
+
+
+def serpbit_parts(d):
+    # The SerpApi format: AI Overview, knowledge graph title and description, then the top organic results.
+    aio = (d.get("ai_overview") or {}).get("text")
+    parts = ["[AI Overview]\n" + aio] if aio else []
+    kg = d.get("knowledge_graph") or {}
+    if kg.get("description"):
+        parts.append("[Knowledge graph]\n" + " ".join(filter(None, [kg.get("title"), kg.get("description")])))
+    parts += [block(o.get("title"), serpbit_link(o), o.get("snippet")) for o in (d.get("organic") or [])[:NUM_RESULTS]]
+    return parts, bool(aio)
+
+
+def search_serpbit(t, q, block_datasets=False):
+    # One request: ai_overview=1 waits for the AI Overview that Google loads after the page.
+    if block_datasets:
+        q += " " + " ".join("-site:" + h.lstrip("-") for h in DATASET_HOSTS)
+    params = {"q": q, "gl": "us", "hl": "en", "ai_overview": "1", "no_cache": "true"}
+    try:
+        d = t.http("https://api.serpbit.com/v1/search?" + urllib.parse.urlencode(params),
+                   headers={"X-API-Key": os.environ["SERPBIT_API_KEY"]})
+    except urllib.error.HTTPError as e:
+        # 422 no_results: Google showed a results page with no results, not billed. An empty search, not a failure.
+        body = e.read().decode("utf-8", "replace")
+        if e.code != 422 or "no_results" not in body:
+            raise
+        d = json.loads(body)
+    return (d, *serpbit_parts(d))
+
+
 PROVIDERS = {
     "cloro": search_cloro,
     "cloro-noaio": lambda t, q: search_cloro(t, q, with_aio=False),
@@ -383,6 +421,8 @@ PROVIDERS = {
     "youcom": search_youcom,
     "keenable": search_keenable,
     "keenable-nodata": lambda t, q: search_keenable(t, q, block_datasets=True),
+    "serpbit": search_serpbit,
+    "serpbit-nodata": lambda t, q: search_serpbit(t, q, block_datasets=True),
 }
 
 PAGE_CHARS = 20000  # the most characters of one crawled page that the reader gets
@@ -419,6 +459,18 @@ def cloro_pages_only(d, top):
     return parts, False
 
 
+def serpbit_nodata_read(d):
+    """The serpbit response without the dataset hosts: their organic results are dropped, and so is an AI Overview
+    that cites one of them. Adding -site: to the query instead changes Google's page: it then rarely has an AI Overview."""
+    hosts = tuple(h.lstrip("-") for h in DATASET_HOSTS)
+    on_host = lambda url, domain="": any((domain or "").endswith(h) or f"//{h}/" in (url or "") or f".{h}/" in (url or "") for h in hosts)
+    aio = d.get("ai_overview") or {}
+    if any(on_host(s.get("url")) for s in aio.get("sources") or []):
+        aio = {}
+    organic = [o for o in d.get("organic") or [] if not on_host(o.get("url"), o.get("domain"))]
+    return serpbit_parts({**d, "ai_overview": aio, "organic": organic})
+
+
 # Read-only variants: name -> (provider whose saved raw response is read, function raw -> (parts, aio_present)).
 READ_ONLY = {
     "cloro-reread": ("cloro", cloro_parts),
@@ -443,7 +495,8 @@ READ_ONLY = {
 # no search call. Use it to read the same results with another reader model.
 PARTS = {"serpapi": serpapi_parts, "tavily": tavily_parts, "exa": exa_parts, "parallel": parallel_parts,
          "brave": brave_parts, "perplexity": perplexity_parts, "perplexity-nodata": perplexity_parts,
-         "firecrawl": firecrawl_parts, "keenable": keenable_parts, "keenable-nodata": keenable_parts}
+         "firecrawl": firecrawl_parts, "keenable": keenable_parts, "keenable-nodata": keenable_parts,
+         "serpbit": serpbit_parts, "serpbit-nodata": serpbit_parts}
 READ_ONLY.update({f"{p}-reread": (p, f) for p, f in PARTS.items()})
 # serpapi-single-reread: raw/serpapi without the second AI Overview request. No other API gets a
 # second request, so this is the SerpApi result with one request per search.
@@ -452,6 +505,7 @@ READ_ONLY["serpapi-single-reread"] = ("serpapi", lambda d: serpapi_parts(d, foll
 # A reader that uses only the search results must reply NOT FOUND. Each correct
 # answer comes from the reader's own memory.
 READ_ONLY["cloro-other"] = ("cloro", cloro_parts)
+READ_ONLY["serpbit-nodata-read"] = ("serpbit", serpbit_nodata_read)
 
 
 def other_id(source, qid):
