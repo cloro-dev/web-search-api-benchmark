@@ -40,6 +40,9 @@ Providers and keys:
   youcom    YDC_API_KEY       /v1/search, count=10, description + snippets
   keenable  KEENABLE_API_KEY  /v1/search, max_results=10, default mode (pro)
   keenable-nodata KEENABLE_API_KEY  as keenable, with huggingface.co and kaggle.com excluded
+  everyinfra EVERYINFRA_API_KEY  /api/v1/search, tool=web, num=10 ($0.6944/1K)
+  everyinfra-deep EVERYINFRA_API_KEY  /api/v1/search, tool=deep, num=10, excerpts ($0.6944/1K)
+  everyinfra-nodata EVERYINFRA_API_KEY  as everyinfra, with -site:huggingface.co -site:kaggle.com
 
 Read-only variants (no search call). They read the saved raw response of
 another provider in the same --out folder, so run that provider first:
@@ -368,6 +371,24 @@ def search_keenable(t, q, block_datasets=False):
     return (d, *keenable_parts(d))
 
 
+def everyinfra_parts(d):
+    return [
+        block(r.get("title"), r.get("url"), r.get("snippet") or r.get("content"))
+        for r in (d.get("results") or [])[:NUM_RESULTS]
+    ], False
+
+
+def search_everyinfra(t, q, tool="web", block_datasets=False):
+    if block_datasets:
+        q += " " + " ".join("-site:" + h.lstrip("-") for h in DATASET_HOSTS)
+    d = t.http(
+        "https://api.everyinfra.com/api/v1/search",
+        {"tool": tool, "q": q, "num": NUM_RESULTS},
+        {"Authorization": "Bearer " + os.environ["EVERYINFRA_API_KEY"]},
+    )
+    return (d, *everyinfra_parts(d))
+
+
 PROVIDERS = {
     "cloro": search_cloro,
     "cloro-noaio": lambda t, q: search_cloro(t, q, with_aio=False),
@@ -383,6 +404,9 @@ PROVIDERS = {
     "youcom": search_youcom,
     "keenable": search_keenable,
     "keenable-nodata": lambda t, q: search_keenable(t, q, block_datasets=True),
+    "everyinfra": search_everyinfra,
+    "everyinfra-deep": lambda t, q: search_everyinfra(t, q, tool="deep"),
+    "everyinfra-nodata": lambda t, q: search_everyinfra(t, q, block_datasets=True),
 }
 
 PAGE_CHARS = 20000  # the most characters of one crawled page that the reader gets
@@ -443,7 +467,8 @@ READ_ONLY = {
 # no search call. Use it to read the same results with another reader model.
 PARTS = {"serpapi": serpapi_parts, "tavily": tavily_parts, "exa": exa_parts, "parallel": parallel_parts,
          "brave": brave_parts, "perplexity": perplexity_parts, "perplexity-nodata": perplexity_parts,
-         "firecrawl": firecrawl_parts, "keenable": keenable_parts, "keenable-nodata": keenable_parts}
+         "firecrawl": firecrawl_parts, "keenable": keenable_parts, "keenable-nodata": keenable_parts,
+         "everyinfra": everyinfra_parts, "everyinfra-deep": everyinfra_parts, "everyinfra-nodata": everyinfra_parts}
 READ_ONLY.update({f"{p}-reread": (p, f) for p, f in PARTS.items()})
 # serpapi-single-reread: raw/serpapi without the second AI Overview request. No other API gets a
 # second request, so this is the SerpApi result with one request per search.
